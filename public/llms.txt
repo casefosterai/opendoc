@@ -1,0 +1,18 @@
+# OpenDoc
+
+> A mobile-first web app for U.S. patients to look up how much money their doctor has received from pharmaceutical and medical device companies. Live data from the public CMS Open Payments database.
+
+## What it does
+
+Search any U.S. physician by name. See the total dollars they received from pharma/device industry, the top paying companies, associated drugs or devices, payment categories, and a 0–100 Independence Score benchmarked against peers in their specialty and state.
+
+## Data sources
+
+- CMS Open Payments API (https://openpaymentsdata.cms.gov/) — payment records
+- NPI Registry / NPPES API (https://npiregistry.cms.hhs.gov/) — doctor identity
+
+All data is public, federally mandated under the 2010 Physician Payments Sunshine Act.
+
+## Part of
+
+casefoster.ai — a portfolio of AI-built daily web apps and tools shipped by Case Foster.

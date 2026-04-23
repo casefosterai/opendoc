@@ -1,0 +1,75 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --bg: #0A0A0B;
+  --fg: #F4F4F5;
+  --alert: #FF4D4D;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Prevent overscroll bounce revealing bg behind */
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  /* Safe-area padding for devices with notches / home indicators */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  min-height: 100dvh;
+}
+
+/* Remove default iOS input styling */
+input, select, button {
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: inherit;
+}
+
+/* Tabular figures for all numeric display */
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Tiny uppercase labels — the utility app's section markers */
+.eyebrow {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.625rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: #636370;
+}
+
+/* Selection color — matches the alert accent */
+::selection {
+  background: var(--alert);
+  color: #0A0A0B;
+}
+
+/* Subtle scrollbar in dark mode */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #26262B;
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3A42;
+}
