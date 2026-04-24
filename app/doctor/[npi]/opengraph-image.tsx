@@ -1,10 +1,14 @@
 import { ImageResponse } from "next/og";
-import { getPaymentsForNPI, getDoctorByNPI } from "@/lib/cms";
-import { summarizeDoctor, shortSpecialty } from "@/lib/aggregate";
-import { calculateScore, UNRATED_SCORE } from "@/lib/score";
+import { getDoctorSummary } from "@/lib/db";
+import { getDoctorByNPI } from "@/lib/cms";
+import { shortSpecialty } from "@/lib/aggregate";
+import { calculateScore } from "@/lib/score";
+import type { DoctorSummary } from "@/lib/aggregate";
 import { toTitleCase, formatDollars } from "@/lib/format";
 
-export const runtime = "edge";
+// Node runtime — required because better-sqlite3 is a native module.
+// (next/og's ImageResponse works on both runtimes.)
+export const runtime = "nodejs";
 export const alt = "OpenDoc — Doctor Report";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -18,30 +22,38 @@ const BAND: Record<string, string> = {
 };
 
 export default async function OgImage({ params }: { params: { npi: string } }) {
-  let summary;
-  let score;
+  let summary: DoctorSummary | null = null;
   try {
-    const [payments, profile] = await Promise.all([
-      getPaymentsForNPI(params.npi).catch(() => []),
-      getDoctorByNPI(params.npi).catch(() => null),
-    ]);
-    if (payments.length === 0 && !profile) throw new Error("not found");
-    summary = summarizeDoctor(
-      payments,
-      profile
-        ? {
-            npi: profile.npi,
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            specialty: profile.specialty,
-            city: profile.city,
-            state: profile.state,
-          }
-        : undefined
-    );
-    score =
-      payments.length === 0 && !profile ? UNRATED_SCORE : calculateScore(summary);
+    const dbSummary = await getDoctorSummary(params.npi);
+    if (dbSummary) {
+      summary = dbSummary;
+    } else {
+      const profile = await getDoctorByNPI(params.npi).catch(() => null);
+      if (profile) {
+        summary = {
+          npi: profile.npi,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          specialty: profile.specialty,
+          specialtyShort: shortSpecialty(profile.specialty),
+          city: profile.city,
+          state: profile.state,
+          programYear: "",
+          totalPayments: 0,
+          paymentCount: 0,
+          uniqueCompanies: 0,
+          largestSinglePayment: 0,
+          byNature: [],
+          byCompany: [],
+          byProduct: [],
+        };
+      }
+    }
   } catch {
+    // fall through to fallback render
+  }
+
+  if (!summary) {
     return new ImageResponse(
       (
         <div
@@ -64,6 +76,7 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
     );
   }
 
+  const score = calculateScore(summary);
   const name = `${toTitleCase(summary.firstName)} ${toTitleCase(summary.lastName)}`;
   const hasPayments = summary.totalPayments > 0;
   const amountColor = hasPayments ? "#FF4D4D" : "#4ADE80";
@@ -83,7 +96,6 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
           fontFamily: "sans-serif",
         }}
       >
-        {/* Top — doctor identity */}
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div
             style={{
@@ -98,38 +110,16 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
           >
             Received from pharma · {summary.programYear || "2024"}
           </div>
-          <div
-            style={{
-              fontSize: 34,
-              fontWeight: 600,
-              letterSpacing: -1,
-              display: "flex",
-            }}
-          >
+          <div style={{ fontSize: 34, fontWeight: 600, letterSpacing: -1, display: "flex" }}>
             {name}
           </div>
-          <div
-            style={{
-              fontSize: 22,
-              color: "#9A9AA3",
-              marginTop: 4,
-              display: "flex",
-            }}
-          >
+          <div style={{ fontSize: 22, color: "#9A9AA3", marginTop: 4, display: "flex" }}>
             {shortSpecialty(summary.specialty)}
             {summary.state && ` · ${summary.state}`}
           </div>
         </div>
 
-        {/* Center — the huge dollar amount */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            marginTop: 16,
-            marginBottom: 16,
-          }}
-        >
+        <div style={{ display: "flex", alignItems: "baseline", marginTop: 16, marginBottom: 16 }}>
           <div
             style={{
               fontSize: 220,
@@ -141,13 +131,10 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
               display: "flex",
             }}
           >
-            {hasPayments
-              ? formatDollars(summary.totalPayments, { compact: false })
-              : "$0"}
+            {hasPayments ? formatDollars(summary.totalPayments, { compact: false }) : "$0"}
           </div>
         </div>
 
-        {/* Bottom — score, source */}
         <div
           style={{
             display: "flex",
@@ -167,7 +154,6 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                position: "relative",
               }}
             >
               <div
@@ -208,15 +194,7 @@ export default async function OgImage({ params }: { params: { npi: string } }) {
             </div>
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              fontSize: 15,
-              color: "#9A9AA3",
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 15, color: "#9A9AA3" }}>
             <div
               style={{
                 width: 24,

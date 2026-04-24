@@ -37,3 +37,6 @@ next-env.d.ts
 scripts/raw-data/
 scripts/*.csv
 scripts/*.zip
+data/opendoc.db
+data/opendoc.db-shm
+data/opendoc.db-wal

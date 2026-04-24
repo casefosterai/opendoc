@@ -1,13 +1,17 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getPaymentsForNPI, getDoctorByNPI } from "@/lib/cms";
-import { summarizeDoctor } from "@/lib/aggregate";
-import { calculateScore, UNRATED_SCORE } from "@/lib/score";
+import { getDoctorSummary } from "@/lib/db";
+import { getDoctorByNPI } from "@/lib/cms";
+import { calculateScore } from "@/lib/score";
+import type { DoctorSummary } from "@/lib/aggregate";
+import { shortSpecialty } from "@/lib/aggregate";
 import ProfileTopBar from "@/components/ProfileTopBar";
 import ProfileHero from "@/components/ProfileHero";
 import ProfileDetails from "@/components/ProfileDetails";
 
-export const runtime = "edge";
+// Node runtime required for better-sqlite3 (not supported on Edge).
+// Will swap to edge runtime when we move to Turso (libSQL supports edge).
+export const runtime = "nodejs";
 export const revalidate = 3600;
 
 interface Props {
@@ -17,38 +21,56 @@ interface Props {
 async function loadDoctor(npi: string) {
   if (!/^\d{10}$/.test(npi)) return null;
 
-  const [payments, profile] = await Promise.all([
-    getPaymentsForNPI(npi).catch(() => []),
-    getDoctorByNPI(npi).catch(() => null),
-  ]);
+  // Primary: our Turso database
+  const summary = await getDoctorSummary(npi);
 
-  if (!profile && payments.length === 0) return null;
+  if (summary) {
+    const doctorSummary: DoctorSummary = {
+      npi: summary.npi,
+      firstName: summary.firstName,
+      lastName: summary.lastName,
+      specialty: summary.specialty,
+      specialtyShort: summary.specialtyShort,
+      city: summary.city,
+      state: summary.state,
+      programYear: summary.programYear,
+      totalPayments: summary.totalPayments,
+      paymentCount: summary.paymentCount,
+      uniqueCompanies: summary.uniqueCompanies,
+      largestSinglePayment: summary.largestSinglePayment,
+      byNature: summary.byNature,
+      byCompany: summary.byCompany,
+      byProduct: summary.byProduct,
+    };
+    return { summary: doctorSummary, score: calculateScore(doctorSummary) };
+  }
 
-  const summary = summarizeDoctor(
-    payments,
-    profile
-      ? {
-          npi: profile.npi,
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          specialty: profile.specialty,
-          city: profile.city,
-          state: profile.state,
-        }
-      : undefined
-  );
+  // Fallback: NPI Registry lookup for doctors with no CMS payments
+  const profile = await getDoctorByNPI(npi).catch(() => null);
+  if (!profile) return null;
 
-  const score =
-    payments.length === 0 && !profile ? UNRATED_SCORE : calculateScore(summary);
+  const emptySummary: DoctorSummary = {
+    npi: profile.npi,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    specialty: profile.specialty,
+    specialtyShort: shortSpecialty(profile.specialty),
+    city: profile.city,
+    state: profile.state,
+    programYear: "",
+    totalPayments: 0,
+    paymentCount: 0,
+    uniqueCompanies: 0,
+    largestSinglePayment: 0,
+    byNature: [],
+    byCompany: [],
+    byProduct: [],
+  };
 
-  return { summary, score };
+  return { summary: emptySummary, score: calculateScore(emptySummary) };
 }
 
-// Static metadata — doesn't fetch, so the loading fallback can render immediately
-// while the actual data is being pulled from CMS. The cold-cache CMS fetch can
-// take 10-20s, and we don't want that to block the loading screen from appearing.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  // Validate NPI format; otherwise metadata returns the fallback
   if (!/^\d{10}$/.test(params.npi)) return { title: "Not found" };
   return {
     title: `Doctor #${params.npi}`,
